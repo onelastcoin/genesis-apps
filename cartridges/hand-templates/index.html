@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hand templates, a Cartridge demo</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@700&family=Figtree:wght@500;700&display=swap">
+<link rel="stylesheet" href="demo.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+<style>
+#menu{position:absolute;left:0;right:0;bottom:0;padding:10px 12px 16px;display:grid;gap:10px;background:linear-gradient(transparent,#0e2d33 14%)}
+#menu .row{gap:8px}#menu .row>button{flex:1 1 92px;min-height:48px;padding:6px 8px}
+</style>
+</head>
+<body>
+<div class="stage" id="stage"><canvas id="c" aria-label="Two block hands. Drag to turn them."></canvas><div class="say" id="say" role="status">Getting the 3D ready...</div>
+<div id="menu"><div class="row" id="poses"></div><div class="row"><button id="glove"></button><button id="edges"></button><button id="item" aria-pressed="false">Hold a bar</button></div></div></div>
+<script type="module">
+// Both hands, every pose, glove and edge. Drag to turn them.
+import * as THREE from 'three'
+import DATA from './hands.data.js'
+import { makeHand, POSES, GLOVES } from './hand-templates.js'
+const $=id=>document.getElementById(id),r=new THREE.WebGLRenderer({canvas:$('c'),antialias:true}),scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(32,1,.1,50);scene.background=new THREE.Color('#1f6470');
+scene.add(new THREE.HemisphereLight('#fff6e0','#24505a',2.4));const sun=new THREE.DirectionalLight('#fff',2.6);sun.position.set(-3,5,6);scene.add(sun);
+let pose='relaxed',glove=0,soft=false,hold=false,turn=0,hands=[];const pair=new THREE.Group();scene.add(pair);
+function make(){for(const h of hands){pair.remove(h);h.geometry.dispose()}hands=['left','right'].map(side=>{const s=side=='left'?1:-1,h=makeHand({side,pose,glove:GLOVES[glove],edges:soft?'soft':'sharp',skin:'#e39a66',cloth:'#4b3a78'});h.position.set(s*.8,.5,0);h.rotation.y=-s*.95;const bar=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,1.7,8),new THREE.MeshLambertMaterial({color:'#ffd23f'}));bar.visible=hold;h.grip.add(bar);h.bar=bar;pair.add(h);return h});words()}
+const name=t=>t[0].toUpperCase()+t.slice(1).replace('-',' ');
+function words(){$('glove').textContent={bare:'Bare hand',fingerless:'Fingerless glove',full:'Full glove'}[GLOVES[glove]];$('edges').textContent=soft?'Soft edges':'Sharp edges';$('say').textContent=`${DATA.poses[pose].line}. ${hands[0].geometry.attributes.position.count/3} triangles for each hand. Drag to turn.`;for(const b of $('poses').children)b.setAttribute('aria-pressed',b.dataset.p==pose)}
+for(const p of POSES){const b=document.createElement('button');b.textContent=name(p);b.dataset.p=p;b.onclick=()=>{pose=p;for(const h of hands)h.pose(p,.25);words()};$('poses').append(b)}
+$('glove').onclick=()=>{glove=(glove+1)%GLOVES.length;make()};$('edges').onclick=()=>{soft=!soft;make()};$('item').onclick=()=>{hold=!hold;$('item').setAttribute('aria-pressed',hold);for(const h of hands)h.bar.visible=hold;if(hold){pose='grip';for(const h of hands)h.pose(pose,.25);words()}};
+let grab=null;$('c').onpointerdown=e=>{grab=e.clientX;$('c').setPointerCapture(e.pointerId)};$('c').onpointermove=e=>{if(grab!==null){turn+=(e.clientX-grab)*.012;grab=e.clientX}};$('c').onpointerup=$('c').onpointercancel=()=>grab=null;
+function size(){const w=innerWidth,h=innerHeight,free=1-$('menu').offsetHeight/h;r.setPixelRatio(Math.min(2,devicePixelRatio));r.setSize(w,h,false);cam.aspect=w/h;const away=Math.max(1.46/Math.tan(.279)/cam.aspect,1.05/Math.tan(.279)/free);cam.position.set(0,.5,away);cam.lookAt(0,0,0);cam.setViewOffset(w,h,0,$('menu').offsetHeight/2-20,w,h);cam.updateProjectionMatrix()}
+make();addEventListener('resize',size);size();let last=0;r.setAnimationLoop(ms=>{const dt=Math.min(.05,(ms-last)/1000);last=ms;for(const h of hands)h.tick(dt);hands.forEach((h,i)=>h.rotation.y=(i?1:-1)*.95+turn);r.render(scene,cam)});
+</script>
+</body>
+</html>

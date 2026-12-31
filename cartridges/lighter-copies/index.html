@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lighter copies, a Cartridge demo</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@700&family=Figtree:wght@500;700&display=swap">
+<link rel="stylesheet" href="demo.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+</head>
+<body>
+<div class="stage" id="stage"><canvas id="c"></canvas><div class="say" id="say" role="status">Getting the 3D ready...</div>
+<div style="position:absolute;left:50%;top:70px;transform:translateX(-50%);text-align:center;background:rgba(43,26,110,.86);border-radius:14px;padding:8px 20px;white-space:nowrap"><b id="n" style="display:block;font:700 34px/1.1 Saira,sans-serif">...</b>triangles a frame</div>
+<div class="row" style="position:absolute;left:12px;right:12px;bottom:20px"><button id="on" aria-pressed="true">Lighter copies</button><button id="wire" aria-pressed="false">Show the triangles</button></div></div>
+<script type="module">
+// The critters of the cover, walking away. Close by each has 1,280 triangles, then 320, then 80. The shadow always has 80.
+import * as THREE from 'three'
+import { addLighterCopies, useLighterCopies } from './lighter-copies.js'
+const $=id=>document.getElementById(id),r=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});r.shadowMap.enabled=true;r.info.autoReset=false;
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(50,1,.1,200),sky='#f58aa8';scene.background=new THREE.Color(sky);scene.fog=new THREE.Fog(sky,30,75);
+scene.add(new THREE.HemisphereLight('#ffe0f0','#2a7f88',2));const sun=new THREE.DirectionalLight('#fff0d0',3);sun.position.set(-14,20,8);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-30,right:30,top:40,bottom:-40,far:90});sun.shadow.mapSize.set(2048,2048);sun.target.position.set(0,0,-18);scene.add(sun,sun.target);
+const mat=(color,o)=>new THREE.MeshStandardMaterial({color,roughness:.8,...o}),floor=new THREE.Mesh(new THREE.PlaneGeometry(200,200),mat('#2a9d8f'));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;const path=new THREE.Mesh(new THREE.PlaneGeometry(9,200),mat('#a4f0cf'));path.rotation.x=-Math.PI/2;path.position.y=.01;path.receiveShadow=true;scene.add(floor,path);
+// one ball cut finer and finer: every finer list keeps the points of the one before, as lighter.mjs does with a model
+const start=new THREE.IcosahedronGeometry(1,0).attributes.position,pts=[],find=new Map,point=v=>{const k=v.toArray().map(n=>n.toFixed(4)).join();if(!find.has(k)){find.set(k,pts.length);pts.push(v.clone())}return find.get(k)};
+let list=Array.from({length:60},(_,i)=>point(new THREE.Vector3().fromBufferAttribute(start,i)));const lists=[list];
+for(let n=0;n<3;n++){const next=[],mid=(a,b)=>point(pts[a].clone().add(pts[b]).normalize());for(let i=0;i<list.length;i+=3){const[a,b,c]=list.slice(i,i+3),x=mid(a,b),y=mid(b,c),z=mid(c,a);next.push(a,x,z,x,b,y,z,y,c,x,y,z)}lists.push(list=next)}
+const attr=l=>new THREE.BufferAttribute(new Uint16Array(l),1),geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(pts.flatMap(p=>p.toArray())),3));geo.setAttribute('normal',geo.attributes.position);geo.setIndex(attr(lists[3]));geo.userData.lighter=[2,1];
+const skin=mat('#d85fc0',{flatShading:true}),body=new THREE.Mesh(geo,skin);body.castShadow=true;const file={scene:new THREE.Group().add(body),parser:{getDependency:async(_,i)=>attr(lists[i])}};await addLighterCopies(file);
+const eye=new THREE.SphereGeometry(.24,10,8),pupil=new THREE.SphereGeometry(.12,8,6),white=mat('#fffbe8'),dark=mat('#1a1030'),leg=new THREE.CylinderGeometry(.09,.09,.9,6);
+const herd=Array.from({length:12},(_,i)=>{const g=new THREE.Group(),full=file.scene.clone(),light=useLighterCopies(file.scene.clone(),{last:2});full.visible=false;g.add(full,light);const legs=[];
+  for(const s of[-1,1]){const e=new THREE.Mesh(eye,white),p=new THREE.Mesh(pupil,dark),l=new THREE.Mesh(leg,dark);e.position.set(s*.36,.2,.84);p.position.set(s*.33,.18,1.04);l.position.set(s*.35,-1.2,0);g.add(e,p,l);legs.push(l)}scene.add(g);return{g,full,light,legs,i}});
+let on=true;const press=(id,f)=>$(id).onclick=()=>$(id).setAttribute('aria-pressed',f());press('on',()=>{on=!on;for(const h of herd){h.light.visible=on;h.full.visible=!on}return on});press('wire',()=>skin.wireframe=!skin.wireframe);
+function size(){const w=innerWidth,h=innerHeight;r.setPixelRatio(Math.min(2,devicePixelRatio));r.setSize(w,h,false);cam.aspect=w/h;cam.position.set(0,5.5,9);cam.lookAt(0,1,-9);cam.updateProjectionMatrix()}addEventListener('resize',size);size();
+let next=0;r.setAnimationLoop(ms=>{const t=ms/1000;for(const h of herd){const k=(h.i/12+t*.018)%1;h.g.position.set(Math.sin(h.i*2.4)*2.6,1.65+Math.abs(Math.sin(t*5+h.i))*.12,1-k*62);h.g.rotation.y=Math.sin(t*2+h.i)*.2;h.legs.forEach((l,j)=>l.rotation.x=Math.sin(t*5+h.i+j*3.1416)*.6)}
+  r.info.reset();r.render(scene,cam);if(ms>next){next=ms+250;$('n').textContent=Math.round(r.info.render.triangles+r.info.render.lines/3).toLocaleString('en');const by=[0,0,0];for(const h of herd)by[on?h.light.children[0].userData.lighter():0]++;$('say').textContent=on?`${by[0]} full, ${by[1]} lighter, ${by[2]} lightest. Switch it off and compare.`:'Every critter is drawn in full, even the ones far away.'}});
+</script>
+</body>
+</html>

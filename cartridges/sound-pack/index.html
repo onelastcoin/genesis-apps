@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sound pack, a Cartridge demo</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@700&family=Figtree:wght@500;700&display=swap">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<main>
+<h1>Sound pack</h1><p>Four sounds are locked in one encrypted file. Try both keys.</p>
+<canvas id="c" width="720" height="420" style="width:100%;display:block;margin:10px 0"></canvas>
+<div class="row"><button class="main" id="good">Open with the game's key</button><button id="bad">Try a wrong key</button></div>
+<p id="say" role="status" style="min-height:3em;font-weight:700"></p>
+<div class="row" id="list"></div>
+<h2>What a person who saves the file gets</h2><p id="hex" style="font:500 15px/1.6 ui-monospace,monospace;overflow-wrap:anywhere;background:#0b0c10;border-radius:12px;padding:12px"></p>
+</main>
+<script src="sound-pack.js"></script><script src="demo/juice.js"></script><script src="try-pack.js"></script>
+<script>
+const $=id=>document.getElementById(id),raw=atob(PACK);let open=0,shake=0,to=0,names=[],spin=0;
+$('hex').textContent=[...raw.slice(0,150)].map(c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join(' ')+' ... '+Math.round(raw.length/1024)+' KB of this. No names, no file types.';
+$('good').onclick=async()=>{Juice.start();try{const s=await SoundPack.open({data:PACK,key:KEY});names=Object.keys(s);Juice.load(s);await Juice.ready();to=1;$('say').textContent='Open. The sounds live only in memory. Tap one.';$('list').replaceChildren(...names.map(n=>{const b=document.createElement('button');b.className='pop';b.textContent=n[0].toUpperCase()+n.slice(1);b.onclick=()=>{Juice.play(n,{v:.5});spin=1};return b}))}catch(e){$('say').textContent='It did not open: '+e.message}};
+$('bad').onclick=async()=>{Juice.start();const k=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));try{await SoundPack.open({data:PACK,key:k});$('say').textContent='It opened. That should not happen.'}catch{to=0;shake=1;$('list').replaceChildren();$('say').textContent='Refused. Without the right key, nothing comes out.';Juice.tone({f:110,to:70,d:.25,v:.35,w:'sawtooth',cut:700});Juice.buzz([40,30,40])}};
+const g=$('c').getContext('2d'),disc=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+function frame(t){open+=(to-open)*.08;shake*=.92;spin*=.95;g.fillStyle='#123b5c';g.fillRect(0,0,720,420);g.fillStyle='#0d2a47';for(let j=0;j<8;j++)for(let i=0;i<9;i++)g.fillRect(i*90-(j%2)*45+4,j*54+4,82,46);
+  const x=360+Math.sin(t/18)*shake*16;disc(360,210,186,'#0a1a30');disc(360,210,168,'#7ffbe4');g.fillStyle='#0b3a4a';g.font='700 90px serif';g.textAlign='center';['♪','♫','♩'].forEach((n,i)=>g.fillText(n,430+i*36,170+i*70+Math.sin(t/300+i)*10*open));
+  g.save();g.translate(x-open*250,210);g.scale(1-open*.28,1);disc(0,0,170,'#1b2438');disc(-3,-4,163,'#9fb4c6');g.lineWidth=9;g.strokeStyle='#2c3a54';g.beginPath();g.arc(-3,-4,126,0,7);g.stroke();for(let i=0;i<14;i++)disc(Math.cos(i*.4488)*145-3,Math.sin(i*.4488)*145-4,9,'#26314a');
+  g.rotate(open*3+shake*Math.sin(t/40)*.3+spin*.6);g.lineCap='round';for(let i=0;i<5;i++){const a=i*1.2566-1.57;for(const[w,c]of[[24,'#1d2740'],[13,'#e8b23a']]){g.lineWidth=w;g.strokeStyle=c;g.beginPath();g.moveTo(0,0);g.lineTo(Math.cos(a)*98,Math.sin(a)*98);g.stroke()}disc(Math.cos(a)*100,Math.sin(a)*100,16,'#ffd766')}disc(0,0,38,'#1d2740');disc(0,0,29,'#ffcf4f');g.restore();requestAnimationFrame(frame)}requestAnimationFrame(frame);
+</script>
+</body>
+</html>

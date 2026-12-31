@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sideways, a Cartridge demo</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@700&family=Figtree:wght@500;700&display=swap">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body style="background:#0c1240">
+<div id="game" style="touch-action:none;user-select:none;-webkit-user-select:none"><canvas id="c" style="display:block;width:100%;height:100%"></canvas>
+<p style="position:absolute;left:0;right:0;top:8px;margin:0;text-align:center;font-weight:700;color:#fff;pointer-events:none" id="say"></p><button id="turbo" style="position:absolute;right:16px;top:44px">Turbo: off</button></div>
+<script src="sideways.js"></script>
+<script>
+// Tap anywhere: the knight jumps, and a star lands exactly under your finger, turned or not.
+const $=id=>document.getElementById(id),c=$('c'),g=c.getContext('2d');let v,y=0,vy=0,far=0,fast=false,last=0,t=0,stars=[],rocks=[{x:700},{x:1250}],hurt=0,jumped=0;
+const view=Sideways($('game'),s=>{v=s;const d=Math.min(2,devicePixelRatio);c.width=s.w*d;c.height=s.h*d;g.setTransform(d,0,0,d,0,0);$('say').textContent=s.upright?'Hold the phone sideways. Tap to jump the barrels.':'Tap to jump. Now turn the phone upright: the game stays sideways.'});
+c.addEventListener('pointerdown',e=>{const p=view.point(e);stars.push({...p,t:.8});if(y<4){vy=640;jumped++}});$('turbo').onclick=()=>{fast=!fast;$('turbo').textContent='Turbo: '+(fast?'on':'off')};addEventListener('keydown',e=>{if(e.code=='Space'&&y<4)vy=640});
+const line=(w,col,...p)=>{g.lineWidth=w;g.strokeStyle=col;g.lineCap=g.lineJoin='round';g.beginPath();p.forEach(([a,b],i)=>i?g.lineTo(a,b):g.moveTo(a,b));g.stroke()};
+function frame(n){const d=Math.min(.05,(n-last)/1000||0);last=n;t+=d;const w=v.w,h=v.h,F=h-62,sp=(fast?560:300)*(hurt>0?.3:1);far+=sp*d;hurt-=d;y=Math.max(0,y+vy*d);vy=y>0?vy-1700*d:0;
+  let q=g.createLinearGradient(0,0,0,h);q.addColorStop(0,'#0c1240');q.addColorStop(.6,'#1f4fa8');q.addColorStop(1,'#58c9b0');g.fillStyle=q;g.fillRect(0,0,w,h);g.fillStyle='#ffe9a0';g.beginPath();g.arc(w*.78,80,38,0,7);g.fill();
+  for(const[k,H,col]of[[.12,130,'#17306e'],[.3,80,'#0f1c48']]){g.fillStyle=col;for(let i=-1;i<w/240+2;i++){const x=i*240-(far*k)%240;g.fillRect(x,F-H,70,H);g.fillRect(x+90,F-H*.7,110,H);g.beginPath();g.moveTo(x-8,F-H);g.lineTo(x+35,F-H-46);g.lineTo(x+78,F-H);g.fill()}}
+  g.fillStyle='#55658a';g.fillRect(0,F,w,h);g.fillStyle='#8fa0b8';for(let i=-1;i<w/70+2;i++)g.fillRect(i*70-far%70,F+5,64,22);
+  const X=w*.24;for(const r of rocks){let x=r.x-far;if(x<-60){r.x=far+w+120+Math.random()*320;x=r.x-far;r.hit=false}g.fillStyle='#0b1030';g.fillRect(x-22,F-46,44,46);g.fillStyle='#b0683a';g.fillRect(x-18,F-42,36,38);g.fillStyle='#ffd23f';g.fillRect(x-18,F-32,36,5);if(!r.hit&&Math.abs(x-X)<34&&y<38){r.hit=true;hurt=.7}}
+  g.save();g.translate(X,F-y);if(hurt>0)g.rotate(Math.sin(t*40)*.15);const s=y>3?1:Math.sin(t*(fast?24:15)),k='#0b1030';for(const[a,b]of[[-6,s],[8,-s]]){line(20,k,[a,-34],[a+b*12,-17],[a+b*22,-5]);line(11,'#c3d2e2',[a,-34],[a+b*12,-17],[a+b*22,-5])}
+  g.fillStyle='#d42a4e';g.strokeStyle=k;g.lineWidth=4;g.beginPath();g.moveTo(-14,-80);g.quadraticCurveTo(-50,-76+s*5,-64,-54);g.lineTo(-18,-36);g.fill();g.stroke();g.fillStyle='#c3d2e2';g.fillRect(-19,-82,38,50);g.strokeRect(-19,-82,38,50);g.fillStyle='#eaf2f9';g.fillRect(-15,-116,40,36);g.strokeRect(-15,-116,40,36);line(7,k,[6,-98],[25,-98]);line(9,'#ffd23f',[-4,-118],[-26,-128],[-42,-116]);line(13,k,[14,-62],[72,-74]);line(6,'#fff',[14,-62],[72,-74]);g.fillStyle='#ff7a2f';g.beginPath();g.arc(2,-58,15,0,7);g.fill();g.stroke();g.restore();
+  for(const p of stars){p.t-=d;g.globalAlpha=Math.max(0,p.t);g.fillStyle='#ffd23f';g.beginPath();for(let i=0;i<10;i++){const a=i*.628+t,r=(i%2?11:26)*(1.6-p.t*.6);g.lineTo(p.x+Math.cos(a)*r,p.y+Math.sin(a)*r)}g.fill()}g.globalAlpha=1;stars=stars.filter(p=>p.t>0);requestAnimationFrame(frame)}requestAnimationFrame(frame);
+</script>
+</body>
+</html>
