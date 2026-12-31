@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flight controls, a Cartridge demo</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@700&family=Figtree:wght@500;700&display=swap">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<div class="stage" id="stage"><canvas id="c"></canvas><div class="say" style="top:70px" id="say" role="status">Push the round joystick to steer. Tap, hold or hold and pull the wing button.</div>
+<div class="row" style="position:absolute;left:12px;right:12px;top:12px;flex-wrap:nowrap"><button id="invert">Pull down to climb</button><button id="float">Floating joystick</button></div>
+<button class="hold" id="wing" style="left:26px;bottom:34px;width:108px;height:108px">Wing<i id="knob" style="position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px;border-radius:50%;background:#ffd23f;opacity:0;pointer-events:none"></i></button></div>
+<script src="flight-controls.js"></script>
+<script>
+const $=id=>document.getElementById(id),c=$('c'),g=c.getContext('2d');let W,H,last=0,t=0,x=0,y=0,vx=0,vy=0,z=0,roll=0,score=0,move=null,puff=[],note=0;
+const tell=m=>{$('say').textContent=m;note=2};
+const fly=FlightControls({screen:c,wing:$('wing'),live:()=>true,scale:()=>1,side:()=>'right',keep:'try-flight',busy:()=>!!move,letGo(){},
+  tap(){for(let i=0;i<12;i++)puff.push({a:Math.random()*6.3,r:10,t:.6});tell('Tap: the signature move')},
+  pull(d){if(move)return false;move={d,t:0};tell('Pull '+d+': '+{up:'loop',down:'dive',left:'roll left',right:'roll right'}[d]);return true}});
+for(const[id,k]of[['invert','invert'],['float','floating']]){const b=$(id),show=()=>b.setAttribute('aria-pressed',fly[k]);b.onclick=()=>{fly[k]=!fly[k];show()};show()}
+function size(){W=innerWidth;H=innerHeight;const d=Math.min(2,devicePixelRatio);c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0)}addEventListener('resize',size);size();
+const place=i=>({i,x:Math.sin(i*1.7)*330,y:130+Math.sin(i*2.3)*110,z:i*620,hit:false});const rings=Array.from({length:7},(_,i)=>place(i+2));
+const tufts=Array.from({length:70},(_,i)=>({x:(i*373%1800)-900,z:i*52}));const clouds=Array.from({length:9},(_,i)=>({x:(i*701%3000)-1500,y:420+i*53%260,z:900+i*340}));
+function frame(n){const d=Math.min(.05,(n-last)/1000||0);last=n;t+=d;const s=fly.read(d),speed=s.hold?980:520;
+  vx+=(s.x*430-vx)*Math.min(1,d*5);vy+=(s.y*330-vy)*Math.min(1,d*5);x+=vx*d;y+=vy*d;z+=speed*d;x=Math.max(-620,Math.min(620,x));y=Math.max(-10,Math.min(430,y));roll+=(s.x*.6-roll)*Math.min(1,d*7);
+  let spin=0,up=0;if(move){move.t+=d/.75;const e=Math.min(1,move.t);if(move.d=='left'||move.d=='right'){const k=move.d=='left'?-1:1;spin=k*e*6.283;x+=k*260*d}else{up=Math.sin(e*3.1416)*(move.d=='up'?-110:90);y=Math.max(-10,Math.min(430,y+(move.d=='up'?150:-190)*d))}if(move.t>=1)move=null}
+  if(note>0&&(note-=d)<=0)$('say').textContent=s.hold?'Hold: speed boost':`Rings: ${score}`;else if(note<=0&&t>6)$('say').textContent=s.hold?'Hold: speed boost':`Rings: ${score}`;
+  const f=Math.max(W,H)*.62,hy=H*.42-y*.12,see=(X,Y,Z)=>{const k=f/Z;return[W/2+(X-x)*k-vx*.05,hy-(Y-y)*k,k]};
+  let q=g.createLinearGradient(0,0,0,hy);q.addColorStop(0,'#0a2a78');q.addColorStop(1,'#a6e4ff');g.fillStyle=q;g.fillRect(0,0,W,hy+2);q=g.createLinearGradient(0,hy,0,H);q.addColorStop(0,'#7fcf6a');q.addColorStop(1,'#1f7a3a');g.fillStyle=q;g.fillRect(0,hy,W,H-hy);
+  const far=(o,span)=>{let Z=((o.z-z)%span+span)%span;return Z<40?Z+span:Z};
+  g.fillStyle='rgba(255,255,255,.85)';for(const o of clouds){const[a,b,k]=see(o.x,o.y,far(o,3600));g.beginPath();g.ellipse(a,b,150*k,42*k,0,0,7);g.ellipse(a+40*k,b-30*k,70*k,46*k,0,0,7);g.fill()}
+  for(const o of tufts.map(o=>({...o,Z:far(o,3640)})).sort((a,b)=>b.Z-a.Z)){const[a,b,k]=see(o.x+Math.round((x-o.x)/1800)*1800,-60,o.Z);if(k>9)continue;g.fillStyle=o.x%2?'#14602f':'#2f9c44';g.beginPath();g.moveTo(a-16*k,b);g.lineTo(a-6*k,b-64*k);g.lineTo(a+2*k,b-20*k);g.lineTo(a+12*k,b-80*k);g.lineTo(a+20*k,b);g.fill()}
+  for(const r of [...rings].sort((a,b)=>b.z-a.z)){const Z=r.z-z;if(Z<60){if(!r.hit&&Math.hypot(r.x-x,r.y-y)<96){score++;tell('Ring!');for(let i=0;i<8;i++)puff.push({a:i*.8,r:40,t:.5})}Object.assign(r,place(r.i+7));continue}const[a,b,k]=see(r.x,r.y,Z);g.lineWidth=22*k;g.strokeStyle='#8a4a00';g.beginPath();g.arc(a,b,90*k,0,7);g.stroke();g.lineWidth=14*k;g.strokeStyle='#ffd23f';g.stroke()}
+  if(s.hold){g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=3;for(let i=0;i<16;i++){const a=i*.393+t*3,r=W*.35+((t*900+i*97)%(H*.4));g.beginPath();g.moveTo(W/2+Math.cos(a)*r,H*.5+Math.sin(a)*r);g.lineTo(W/2+Math.cos(a)*(r+60),H*.5+Math.sin(a)*(r+60));g.stroke()}}
+  g.save();g.translate(W/2+vx*.05,H*.56+up-vy*.05);g.rotate(roll+spin);const z1=Math.min(1,W/420)*(s.hold?.92:1);g.scale(z1,z1);g.lineWidth=5;g.strokeStyle='#042a26';const E=(X,Y,a,b,col,r=0,st=true)=>{g.fillStyle=col;g.beginPath();g.ellipse(X,Y,a,b,r,0,7);g.fill();if(st)g.stroke()};
+  const w=Math.sin(t*70)*.25;E(-70,-14,62,17,'rgba(232,251,255,.6)',.25+w,false);E(70,-14,62,17,'rgba(232,251,255,.6)',-.25-w,false);E(0,4,42,38,'#1f9b5c');E(-34,-26,20,46,'#3fd072',-.75);E(34,-26,20,46,'#3fd072',.75);E(0,-26,24,18,'#0c6a4c');E(-9,-32,6,4,'#ffb52e',0,false);E(9,-32,6,4,'#ffb52e',0,false);
+  for(const p of puff){p.t-=d;p.r+=190*d;g.globalAlpha=Math.max(0,p.t*1.6);E(Math.cos(p.a)*p.r,Math.sin(p.a)*p.r,7,7,'#fff3a0',0,false)}g.globalAlpha=1;puff=puff.filter(p=>p.t>0);g.restore();
+  fly.draw(g);const k=fly.knob;$('knob').style.opacity=fly.holding?1:0;$('wing').style.color=fly.holding?'transparent':'';if(k)$('knob').style.transform=`translate(${k.x}px,${k.y}px)`;requestAnimationFrame(frame)}requestAnimationFrame(frame);
+</script>
+</body>
+</html>

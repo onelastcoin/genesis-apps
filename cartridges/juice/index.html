@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Juice, a Cartridge demo</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@700&family=Figtree:wght@500;700&display=swap">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<main>
+<div style="display:flex;align-items:center;gap:16px"><canvas id="c" width="240" height="240" style="width:120px;height:120px;flex:none"></canvas><div><h1>Juice</h1><p id="state" role="status">Tap anything to wake the sound.</p></div></div>
+<h2>Sounds</h2><div class="row" id="pads"></div>
+<h2>Music that follows the game</h2><div class="row" id="moods"></div>
+<label><span>Danger</span><input id="danger" type="range" min="0" max="1" step=".01" value="0"></label>
+<h2>A running engine</h2><label><span>Speed</span><input id="speed" type="range" min="0" max="1" step=".01" value="0"></label>
+<label><span>Where it is: left or right</span><input id="pan" type="range" min="-1" max="1" step=".01" value="0"></label>
+<h2>The player's volumes</h2><label><span>Music</span><input id="music" type="range" min="0" max="1" step=".01" value="1"></label><label><span>Sound effects</span><input id="sfx" type="range" min="0" max="1" step=".01" value="1"></label>
+</main>
+<script src="juice.js"></script><script src="songs/goldfish-rag.js"></script>
+<script>
+const $=id=>document.getElementById(id),val=id=>+$(id).value;let hit=0,combo=0,mood='off';
+const tune=Juice.song;Juice.song=null;
+const PADS={Coin(){Juice.metal(1250*2**(combo++%8/12),.16);Juice.buzz(12)},Jump(){Juice.tone({f:260,to:720,d:.16,v:.2,w:'square',cut:2600})},Splash(){Juice.noise({f:900,to:300,q:.8,d:.45,v:.4})},Hit(){Juice.tone({f:170,to:50,d:.18,v:.5,w:'triangle'});Juice.noise({f:2200,d:.08,v:.3});Juice.buzz([30,20,40])},Win(){[0,4,7,12].forEach((n,i)=>Juice.tone({f:Juice.hz(67+n),d:.25,v:.16,w:'square',cut:2400,at:i*.1,send:1}))},Buzz(){Juice.buzz([60,40,120]);Juice.tone({f:70,d:.2,v:.25,w:'sawtooth',cut:500})}};
+Juice.moods={calm:d=>({bpm:104+d*70,drum:.4+d*.9,bell:.3*(1-d),stab:1}),deep:d=>({bpm:90+d*60,lead:.2+d*.5,bell:1,cut:1400+d*5000,drum:.15+d}),drunk:d=>({bpm:122+d*30,wobble:.5+d*.3,drum:.8})};
+for(const k in PADS){const b=document.createElement('button');b.textContent=k;b.onclick=()=>{wake();PADS[k]();hit=1};$('pads').append(b)}
+for(const[k,n]of[['off','No music'],['calm','On the boat'],['deep','In the deep'],['drunk','Drunk band']]){const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',k==mood);b.onclick=()=>{wake();mood=k;Juice.song=k=='off'?null:Juice.song||tune;for(const x of $('moods').children)x.setAttribute('aria-pressed',x==b)};$('moods').append(b)}
+let motor;function wake(){Juice.start();motor??=Juice.engine({low:74,high:420,beat:27,cut:1500})}addEventListener('pointerdown',wake);
+for(const k of['music','sfx'])$(k).oninput=()=>Juice.volume(k,val(k));
+const g=$('c').getContext('2d');let t=0;
+function frame(){t+=.016;hit*=.9;const s=val('speed'),d=val('danger');if(mood!='off')Juice.mood(mood,d);motor?.set({v:s?.03+s*.05:0,pitch:1+s*1.6,pan:val('pan')});
+  $('state').textContent=Juice.running?'Sound is on.':'Tap anything to wake the sound.';
+  const beat=mood=='off'?0:Math.max(0,Math.sin(t*Juice.mix.bpm/60*6.283))**4*.06;g.clearRect(0,0,240,240);g.save();g.translate(120+(s?(Math.random()-.5)*s*9:0),120);g.rotate(t*(.15+s*3));g.scale(1+hit*.25+beat,1+hit*.25+beat);
+  const disc=(r,c)=>{g.fillStyle=c;g.beginPath();g.arc(0,0,r,0,7);g.fill()};g.fillStyle='#ffd23f';g.beginPath();for(let i=0;i<24;i++){const a=i/24*6.283,q=i%2?72:92+hit*22+d*12;g.lineTo(Math.cos(a)*q,Math.sin(a)*q)}g.fill();disc(76,'#ff8a1c');disc(63,'#fff1c4');g.fillStyle='#ffb52e';for(let i=0;i<9;i++){g.beginPath();g.moveTo(0,0);g.arc(0,0,56,i*.698+.07,i*.698+.63);g.fill()}g.restore();requestAnimationFrame(frame)}frame();
+</script>
+</body>
+</html>

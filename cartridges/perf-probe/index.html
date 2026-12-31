@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Perf probe, a Cartridge demo</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@700&family=Figtree:wght@500;700&display=swap">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<div class="stage"><canvas id="c"></canvas>
+<div style="position:absolute;left:10px;right:10px;top:10px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px" id="nums"></div>
+<canvas id="graph" style="inset:auto 10px 96px;width:calc(100% - 20px);height:110px;background:rgba(3,19,15,.82);border-radius:12px"></canvas>
+<div class="row" style="position:absolute;left:10px;right:10px;bottom:20px;flex-wrap:nowrap"><button id="less">Fewer</button><button id="more" class="main">1,000 more</button></div></div>
+<script type="module">
+import { startProbe } from './probe.js'
+const $=id=>document.getElementById(id),c=$('c'),g=c.getContext('2d'),NUM=[['fps','FPS'],['minFps','Worst'],['drawCalls','Draws'],['triangles','Triangles']];let W,H,n=400,draws=0,tris=0,log=[],seen;
+$('nums').innerHTML=NUM.map(([k,l])=>`<div style="background:rgba(3,19,15,.82);border-radius:12px;padding:8px 4px;text-align:center"><b id="${k}" style="display:block;font:700 24px/1.1 Saira,sans-serif">...</b><span style="font-size:14px">${l}</span></div>`).join('');
+const probe=startProbe({game:'try',drawCalls:()=>draws,triangles:()=>tris});
+$('more').onclick=()=>n=Math.min(60000,n+1000);$('less').onclick=()=>n=Math.max(100,n-1000);
+function size(){W=innerWidth;H=innerHeight;c.width=W;c.height=H;const k=$('graph');k.width=k.clientWidth*2;k.height=k.clientHeight*2}addEventListener('resize',size);size();
+const COL=['#86dd5e','#0f7a4a','#ff1f3a','#eaffd8','#8dff6a'];
+function frame(t){draws=1;tris=0;g.fillStyle='#03130f';g.fillRect(0,0,W,H);for(let i=0;i<n;i++){const a=i*2.39996+t/2600,r=((i*7.3+t*.06)%(Math.max(W,H)*.75)),s=3+r*.025,x=W/2+Math.cos(a)*r,y=H*.45+Math.sin(a)*r;g.fillStyle=COL[i%5];g.beginPath();g.moveTo(x,y-s);g.lineTo(x+s,y+s);g.lineTo(x-s,y+s);g.fill();draws++;tris++}
+  const e=Math.min(W,H)*.15,disc=(x,y,q,col)=>{g.fillStyle=col;g.beginPath();g.arc(x,y,q,0,7);g.fill();draws++};disc(W/2,H*.45,e+6,'#070b10');disc(W/2,H*.45,e,'#aebccb');disc(W/2,H*.45,e*.55,'#0b1016');disc(W/2,H*.45,e*.4,'#ff1f3a');disc(W/2-e*.13,H*.45-e*.15,e*.1,'#fff');
+  const s=probe.current();if(s&&s!==seen){seen=s;log.push(s);if(log.length>40)log.shift();for(const[k]of NUM)$(k).textContent=s[k]==null?'no':s[k].toLocaleString('en');$('fps').style.color=s.fps>=50?'#8dff6a':s.fps>=30?'#ffd23f':'#ff6a7a';
+    const k=$('graph'),q=k.getContext('2d'),top=Math.max(60,...log.map(l=>l.fps));q.clearRect(0,0,k.width,k.height);q.fillStyle='#c6c8d0';q.font='700 26px Figtree,sans-serif';q.fillText('FPS, one point a second. '+n.toLocaleString('en')+' things on screen',16,34);for(const[key,col]of[['minFps','#ff6a7a'],['fps','#8dff6a']]){q.strokeStyle=col;q.lineWidth=6;q.lineJoin='round';q.beginPath();log.forEach((l,i)=>q.lineTo(12+i*(k.width-24)/39,k.height-12-(k.height-64)*Math.min(1,(l[key]||0)/top)));q.stroke()}}
+  requestAnimationFrame(frame)}requestAnimationFrame(frame);
+</script>
+</body>
+</html>
