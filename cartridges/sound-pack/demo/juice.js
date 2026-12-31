@@ -32,7 +32,9 @@ const Juice=(()=>{
   function load(m){if(m.then){all++;const p=m.then(load,e=>console.warn('Recorded sounds are missing.',e)).then(()=>{got++});job=Promise.all([job,p]);return}all+=Object.keys(m).length;Object.assign(raw,m);if(ac)decode()}
   /* for a load screen: ready() is a promise, done once every recorded sound can play (or failed); progress goes 0 to 1 */
   const ready=async()=>{start();let j;do{j=job;await j}while(j!==job)};
-  function play(n,{v=.2,rate=1,at=0,off=0,d,a=.004,cut,send,pan}={}){const b=bank[n];if(!ac||!b)return false;const t=ac.currentTime+at,L=Math.min(d||9,(b.duration-off)/rate),s=ac.createBufferSource(),g=ac.createGain();s.buffer=b;s.playbackRate.value=rate;
+  /* randomize({hit:['hit1','hit2',{n:'hit3',v:.8}]}): from then on play('hit') plays one of them, picked every time. v there is loudness next to the others. With {force:true} after the list, never the same one twice in a row. In co-op, give play a pick, 0 to 1, that came from the host */
+  const lists={},forced={},last={},randomize=(m,{force=false}={})=>{for(const n in m){lists[n]=m[n];forced[n]=force}};
+  function play(n,{v=.2,rate=1,at=0,off=0,d,a=.004,cut,send,pan,pick}={}){const l0=lists[n];if(l0){const c=l0.length,r=pick??Math.random();let i=Math.min(c-1,Math.floor(r*c));if(forced[n]&&c>1&&i===last[n])i=(i+1+Math.floor(r*7919%1*(c-1)))%c;last[n]=i;const x=l0[i];v*=x.v??1;n=x.n??x}const b=bank[n];if(!ac||!b)return false;const t=ac.currentTime+at,L=Math.min(d||9,(b.duration-off)/rate),s=ac.createBufferSource(),g=ac.createGain();s.buffer=b;s.playbackRate.value=rate;
     g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.setValueAtTime(v,t+Math.max(a,L-.05));g.gain.linearRampToValueAtTime(0,t+L);let o=s;if(cut){const l=ac.createBiquadFilter();l.type='lowpass';l.frequency.value=cut;s.connect(l);o=l}if(pan&&ac.createStereoPanner){const q=ac.createStereoPanner();q.pan.value=pan;o.connect(q);o=q}o.connect(g);g.connect(sfx);if(send)g.connect(fxSend);s.start(t,off);s.stop(t+L+.02);return true}
   /* a running engine: made from tones ({low, high, beat, cut}, in hertz) or from a loop of a recorded sound ({sound, from, to}, in seconds).
      Call set({v, pitch, pan}) every frame, v 0 for silence. It starts by itself once sound is on, and eases every change */
@@ -58,7 +60,7 @@ const Juice=(()=>{
     sfx.gain.value=SG*s;fxSend.gain.value=s;mus.gain.setTargetAtTime(MG*m,ac.currentTime,.04);trk.gain.setTargetAtTime(m,ac.currentTime,.04);musSend.gain.setTargetAtTime(m,ac.currentTime,.04)}
   function setMode(m){mode=m;levels()}
   function volume(k,x){if(x!==undefined){vol[k]=Math.min(1,Math.max(0,+x||0));levels()}return vol[k]}
-  return{start,load,ready,engine,track,get progress(){return all?got/all:1},play,tone,noise,metal,hz,mix,volume,setMode,get mode(){return mode},get running(){return!!ac&&ac.state==='running'},set song(s){song=s;queued=null},get song(){return queued||song},set moods(m){moods=m},mood,
+  return{start,load,randomize,ready,engine,track,get progress(){return all?got/all:1},play,tone,noise,metal,hz,mix,volume,setMode,get mode(){return mode},get running(){return!!ac&&ac.state==='running'},set song(s){song=s;queued=null},get song(){return queued||song},set moods(m){moods=m},mood,
     whir(x){if(!ac)return;whirG.gain.setTargetAtTime(x*.09,ac.currentTime,.05);whirF.frequency.setTargetAtTime(260+x*620,ac.currentTime,.05)},
     buzz(p){if(mode!==2&&vol.sfx)try{navigator.vibrate?.(p)}catch(e){}},_test(c){const m=raw;raw={};wire(c);raw=m;return decode().then(()=>until)}}
 })();
