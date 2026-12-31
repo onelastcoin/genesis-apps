@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Random sounds test page</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@700&family=Figtree:wght@500;700&display=swap">
+<style>
+/* Shared look of the test pages (parts/<id>/try.html). Not part of any game. */
+:root{color-scheme:dark;--ink:#f3f1ec;--dim:#c6c8d0;--bg:#14151b;--card:#22242d;--line:#4d515d;--pick:#ffd23f;--dark:#14130f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.45 Figtree,system-ui,sans-serif;overflow-x:hidden}
+h1{font:700 30px/1.1 Saira,Figtree,sans-serif;margin:0}
+h2{font:700 21px/1.2 Saira,Figtree,sans-serif;margin:22px 0 8px}
+p{margin:6px 0;color:var(--dim)}
+main{max-width:640px;margin:0 auto;padding:18px 16px 40px}
+button{font:700 17px/1.1 Figtree,system-ui,sans-serif;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:14px;min-height:52px;padding:8px 16px;cursor:pointer;touch-action:manipulation}
+button:active{transform:translateY(2px)}
+button[aria-pressed=true],button.main{background:var(--pick);border-color:var(--pick);color:var(--dark)}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px}.row>button{flex:1 1 130px}
+label{display:grid;gap:4px;margin:12px 0;font-weight:700}
+input[type=range]{width:100%;height:36px;accent-color:var(--pick)}
+.stage{position:fixed;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.say{position:absolute;left:12px;right:12px;top:12px;text-align:center;font-weight:700;color:#fff;text-shadow:0 1px 3px #000,0 0 8px #000;pointer-events:none}
+.hold{position:absolute;width:84px;height:84px;border-radius:50%;padding:0;background:rgba(20,19,24,.72);border:3px solid #fff6d6;color:#fff6d6;font-size:18px;touch-action:none}
+.hold.down{background:var(--pick);color:var(--dark)}
+@keyframes pop{0%{transform:scale(.6)}60%{transform:scale(1.14)}}
+.pop{animation:pop .35s}
+@media(prefers-reduced-motion:reduce){.pop{animation:none}}
+[hidden]{display:none}
+</style>
+<style>
+body{background:#2a0a3a}.phones{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.phone{background:#150520;border:3px solid #ffe27a;border-radius:22px;padding:14px 10px;text-align:center}.phone b{display:block;font-size:18px}
+.die{width:104px;height:104px;margin:12px auto;border-radius:22px;background:#fff8e6;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:14px}.die i{width:18px;height:18px;border-radius:50%;margin:auto}
+.bars{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;align-items:end;height:130px;margin:8px 0}.bars div{background:var(--c);border-radius:10px 10px 0 0;min-height:30px;color:#2a0a3a;font-weight:700;text-align:center;padding-top:3px}
+</style>
+</head>
+<body>
+<main>
+<h1>Random sounds</h1><p>One sound effect with a list of four. Tap Play and watch both phones.</p>
+<div class="phones"><div class="phone"><b>Host</b><div class="die" id="d0"></div><span id="n0">Not played yet</span></div><div class="phone"><b>Partner</b><div class="die" id="d1"></div><span id="n1">Not played yet</span></div></div>
+<div class="row"><button class="main" id="play">Play</button><button id="many">Play 100, silent</button></div>
+<h2>Settings</h2>
+<div class="row"><button id="rnd" aria-pressed="true">Randomize: on</button><button id="force" aria-pressed="false">Force randomize: off</button><button id="same" aria-pressed="true">Same pick on both phones: on</button></div>
+<p id="say" role="status" style="min-height:3em;font-weight:700"></p>
+<h2>How often the host played each one</h2><div class="bars" id="bars"></div>
+</main>
+<script src="demo/juice.js"></script>
+<script type="module">
+import {soundsOf, pick, together, newRoll} from './random-sounds.js';
+const $=id=>document.getElementById(id),COL=['#ffb347','#8af5e6','#ff7ab8','#c6a4ff'],PIPS=[[4],[0,8],[0,4,8],[0,2,6,8]],entry={name:'Low',f:180,randomize:true,more:[{name:'Middle',f:320},{name:'High',f:560},{name:'Very high',f:960}]},ALL=[entry,...entry.more];
+let shared=true,force=false,last=[],twice=0,tally=[0,0,0,0],times=0,equal=0;
+const face=(i,n)=>{const d=$('d'+i);d.replaceChildren(...Array.from({length:9},(_,k)=>{const e=document.createElement('i');if(n!=null&&PIPS[n].includes(k))e.style.background='#2a0a3a';return e}));d.style.background=n==null?'#fff8e6':COL[n];d.classList.remove('pop');void d.offsetWidth;d.classList.add('pop')};
+// one event: the host makes the number. The partner gets the same one, or picks alone when sharing is off
+function event(){const files=soundsOf(entry),roll=newRoll(),of=i=>pick('hit',files.length,0,force?last[i]:undefined),host=together(roll,()=>of(0)),partner=shared?together(roll,()=>of(1)):of(1);if(host===last[0])twice++;last=[host,partner];tally[host]++;times++;if(host==partner)equal++;return[host,partner]}
+function show(p){p.forEach((n,i)=>{face(i,n);$('n'+i).textContent=ALL[n].name});$('say').textContent=`The phones agreed ${equal} of ${times} times. Same sound twice in a row: ${twice}.`;bars()}
+function bars(){const top=Math.max(1,...tally);$('bars').replaceChildren(...tally.map((n,i)=>{const e=document.createElement('div');e.style.setProperty('--c',COL[i]);e.style.height=30+n/top*70+'%';e.style.maxHeight='100%';e.textContent=n;e.setAttribute('aria-label',ALL[i].name+': '+n);return e}))}
+const reset=()=>{tally=[0,0,0,0];times=equal=twice=0;last=[];bars();$('say').textContent=''};
+$('play').onclick=()=>{Juice.start();const p=event();show(p);const s=ALL[p[0]];Juice.tone({f:s.f,to:s.f*.5,d:.22,v:.3,w:'triangle'});Juice.noise({f:s.f*4,d:.06,v:.2});Juice.buzz([14])};
+$('many').onclick=()=>{let p;for(let i=0;i<100;i++)p=event();show(p)};
+$('rnd').onclick=()=>{entry.randomize=!entry.randomize;$('rnd').setAttribute('aria-pressed',entry.randomize);$('rnd').textContent='Randomize: '+(entry.randomize?'on':'off');$('force').hidden=!entry.randomize;reset();if(!entry.randomize)$('say').textContent='Off: the list is kept, and only its first sound plays.'};
+$('force').onclick=()=>{force=!force;$('force').setAttribute('aria-pressed',force);$('force').textContent='Force randomize: '+(force?'on':'off');reset()};
+$('same').onclick=()=>{shared=!shared;$('same').setAttribute('aria-pressed',shared);$('same').textContent='Same pick on both phones: '+(shared?'on':'off');reset()};
+face(0);face(1);bars();
+</script>
+</body>
+</html>
