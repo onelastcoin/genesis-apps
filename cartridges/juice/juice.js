@@ -10,9 +10,18 @@ const Juice=(()=>{
   const vol={music:1,sfx:1};                       // the player's own volumes
   const hz=m=>440*2**((m-69)/12);
   const mix={bpm:116,lead:1,bell:0,stab:1,drum:.7,cut:9000,vol:1,wobble:0},calm={...mix},now={...mix};
-  /* a recorded song on the music volume. Call it every frame: it loops, and every change eases in. Another name fades the old song out. v 0 = silence, cut = muffled */
+  /* a recorded song on the music volume. Call it every frame: it loops, and every change eases in. Another name fades the old song out. v 0 = silence, cut = muffled.
+     resume: true picks the song up where it was left */
   let trk,tr=null;
-  function track(n,{v=.3,cut=20000}={}){if(!ac||!bank[n])return false;const t=ac.currentTime;if(tr?.n!==n){if(tr){const o=tr;o.g.gain.setTargetAtTime(0,t,.25);o.s.stop(t+1.5)}const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=bank[n];s.loop=true;f.type='lowpass';f.frequency.value=cut;g.gain.value=0;s.connect(f).connect(g).connect(trk);s.start(t);tr={n,s,f,g}}tr.g.gain.setTargetAtTime(v,t,.2);tr.f.frequency.setTargetAtTime(cut,t,.15);return true}
+  function track(n,{v=.3,cut=20000,resume}={}){if(!ac)return false;if(!bank[n]){if(!shelf[n])return false;warm(n);return!!tr}const t=ac.currentTime;
+    if(tr?.n!==n){const o=tr,b=bank[n],off=resume&&left[n]||0;if(o){left[o.n]=(o.off+t-o.t)%o.s.buffer.duration;o.g.gain.setTargetAtTime(0,t,.25);o.s.stop(t+1.5)}for(const k in shelf)if(k!==n&&k!==o?.n)delete bank[k];
+      const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;s.loop=true;f.type='lowpass';f.frequency.value=cut;g.gain.value=0;s.connect(f).connect(g).connect(trk);s.start(t,off);tr={n,s,f,g,t,off}}
+    tr.g.gain.setTargetAtTime(v,t,.2);tr.f.frequency.setTargetAtTime(cut,t,.15);return true}
+  /* many songs: an open song takes about 23 MB a minute, so tracks({battle: bytes}) keeps them closed. track opens the one it needs, and the last song goes on until
+     it is ready; only that one and the one before stay open. warm(name) opens one ahead, for a load screen: a promise of whether it can play. null takes a song off */
+  const shelf={},left={},opening={};
+  function tracks(m){for(const n in m){delete bank[n];delete left[n];if(m[n])shelf[n]=new Uint8Array(m[n].slice(0));else delete shelf[n]}}
+  function warm(n){if(bank[n])return Promise.resolve(true);if(!ac||!shelf[n])return Promise.resolve(false);return opening[n]??=ac.decodeAudioData(shelf[n].slice().buffer).then(b=>{bank[n]=b;return true},()=>{delete shelf[n];return false}).finally(()=>{delete opening[n]})}
   let song=null,queued=null,moods={},bend=0;
   function wire(c){ac=c;out=ac.createDynamicsCompressor();out.threshold.value=-12;out.ratio.value=8;out.attack.value=.002;out.release.value=.12;end=ac.createGain();end.gain.value=.66;out.connect(end);tail=ac.createGain();tail.connect(ac.destination);master();
     sfx=ac.createGain();sfx.gain.value=SG;sfx.connect(out);mus=ac.createGain();mus.gain.value=MG;trk=ac.createGain();trk.connect(out);low=ac.createBiquadFilter();low.type='lowpass';low.frequency.value=9000;mus.connect(low).connect(out);
@@ -89,7 +98,7 @@ const Juice=(()=>{
     sfx.gain.value=SG*s;fxSend.gain.value=s;mus.gain.setTargetAtTime(MG*m,ac.currentTime,.04);trk.gain.setTargetAtTime(m,ac.currentTime,.04);musSend.gain.setTargetAtTime(m,ac.currentTime,.04)}
   function setMode(m){mode=m;levels()}
   function volume(k,x){if(x!==undefined){vol[k]=Math.min(1,Math.max(0,+x||0));levels()}return vol[k]}
-  return{start,load,randomize,picked:n=>last[n],effects,plain,render,dials,ready,engine,track,get context(){return ac},get last(){return tail},get progress(){return all?got/all:1},play,tone,noise,metal,hz,mix,volume,setMode,get mode(){return mode},get running(){return!!ac&&ac.state==='running'},set song(s){song=s;queued=null},get song(){return queued||song},set moods(m){moods=m},mood,
+  return{start,load,randomize,picked:n=>last[n],effects,plain,render,dials,ready,engine,track,tracks,warm,get context(){return ac},get last(){return tail},get progress(){return all?got/all:1},play,tone,noise,metal,hz,mix,volume,setMode,get mode(){return mode},get running(){return!!ac&&ac.state==='running'},set song(s){song=s;queued=null},get song(){return queued||song},set moods(m){moods=m},mood,
     whir(x){if(!ac)return;whirG.gain.setTargetAtTime(x*.09,ac.currentTime,.05);whirF.frequency.setTargetAtTime(260+x*620,ac.currentTime,.05)},
     buzz(p){if(!dry&&mode!==2&&vol.sfx)try{navigator.vibrate?.(p)}catch(e){}},_test(c){const m=raw;raw={};wire(c);raw=m;return decode().then(()=>until)}}
 })();
