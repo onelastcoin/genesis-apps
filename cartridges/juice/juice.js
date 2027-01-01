@@ -2,9 +2,10 @@
    Juice.start() at load and again from a tap; tone / noise / metal make effects; load + play use recorded sounds;
    Juice.song + Juice.mix drive music, and Juice.moods + Juice.mood(name, x) make it follow the game; buzz = vibration.
    Juice.volume('music' or 'sfx', 0 to 1) sets the player's own volumes; pan in play(), -1 to 1, puts a sound left or right;
-   Juice.engine({...}).set({v, pitch, pan}) keeps a motor, wing or insect running. */
+   Juice.engine({...}).set({v, pitch, pan}) keeps a motor, wing or insect running.
+   Juice.effects({hit(){...}}) names the game's effects, so a recording can take the place of any of them (README, Named effects). */
 const Juice=(()=>{
-  let ac,out,mus,low,sfx,echo,fxSend,musSend,whirG,whirF,nb,mode=0,step=0,next=0,raw={},job=Promise.resolve(),got=0,all=0;const bank={};
+  let ac,out,end,tail,mus,low,sfx,echo,fxSend,musSend,whirG,whirF,nb,mode=0,step=0,next=0,raw={},job=Promise.resolve(),got=0,all=0;const bank={};
   const SG=3.4,MG=1.9;                             // loudness of effects and music
   const vol={music:1,sfx:1};                       // the player's own volumes
   const hz=m=>440*2**((m-69)/12);
@@ -13,7 +14,7 @@ const Juice=(()=>{
   let trk,tr=null;
   function track(n,{v=.3,cut=20000}={}){if(!ac||!bank[n])return false;const t=ac.currentTime;if(tr?.n!==n){if(tr){const o=tr;o.g.gain.setTargetAtTime(0,t,.25);o.s.stop(t+1.5)}const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=bank[n];s.loop=true;f.type='lowpass';f.frequency.value=cut;g.gain.value=0;s.connect(f).connect(g).connect(trk);s.start(t);tr={n,s,f,g}}tr.g.gain.setTargetAtTime(v,t,.2);tr.f.frequency.setTargetAtTime(cut,t,.15);return true}
   let song=null,queued=null,moods={},bend=0;
-  function wire(c){ac=c;out=ac.createDynamicsCompressor();out.threshold.value=-12;out.ratio.value=8;out.attack.value=.002;out.release.value=.12;const end=ac.createGain();end.gain.value=.66;out.connect(end).connect(ac.destination);
+  function wire(c){ac=c;out=ac.createDynamicsCompressor();out.threshold.value=-12;out.ratio.value=8;out.attack.value=.002;out.release.value=.12;end=ac.createGain();end.gain.value=.66;out.connect(end);tail=ac.createGain();tail.connect(ac.destination);master();
     sfx=ac.createGain();sfx.gain.value=SG;sfx.connect(out);mus=ac.createGain();mus.gain.value=MG;trk=ac.createGain();trk.connect(out);low=ac.createBiquadFilter();low.type='lowpass';low.frequency.value=9000;mus.connect(low).connect(out);
     fxSend=ac.createGain();musSend=ac.createGain();echo=ac.createDelay(1);fxSend.connect(echo);musSend.connect(echo);echo.delayTime.value=.23;const fb=ac.createGain();fb.gain.value=.38;const wet=ac.createGain();wet.gain.value=.45;echo.connect(fb).connect(echo);echo.connect(wet).connect(low);
     nb=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
@@ -22,20 +23,38 @@ const Juice=(()=>{
       document.addEventListener('visibilitychange',()=>document.hidden?ac.suspend():ac.resume());
       for(const n of['pointerup','touchend','click','keydown'])document.addEventListener(n,()=>{if(ac.state!=='running')ac.resume()},true);   // any tap wakes sound the phone has paused
       setMode(mode)}ac.resume?.()}
+  /* volume and equalizer, in dB: dials({master:{vol,low,mid,high}, sounds:{hit:{vol:-3}}}). sounds are effects or recorded sounds */
+  let set={master:{},sounds:{}},into=null,hush=false,bare=false,dry=false;
+  const EQ=[['lowshelf',200,'low'],['peaking',1000,'mid'],['highshelf',4000,'high']];
+  function through(m,to){if(bare||!m||!(m.vol||m.low||m.mid||m.high))return to;const g=ac.createGain();g.gain.value=10**((m.vol||0)/20);let n=g;for(const[t,f,k]of EQ)if(m[k]){const b=ac.createBiquadFilter();b.type=t;b.frequency.value=f;b.gain.value=m[k];if(t==='peaking')b.Q.value=.9;n.connect(b);n=b}n.connect(to);return g}
+  function master(){if(!ac)return;end.disconnect();end.connect(through(set.master,tail))}
+  function dials(m={}){set={master:m.master||{},sounds:m.sounds||{}};master()}
   function env(g,t,v,a,d){g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+d)}
-  function tone({f,to=f,d=.15,v=.2,w='sine',a=.004,at=0,t,cut,bus,send}){if(!ac)return;t=t??ac.currentTime+at;const o=ac.createOscillator(),g=ac.createGain();o.type=w;o.frequency.setValueAtTime(f,t);if(to!==f)o.frequency.exponentialRampToValueAtTime(Math.max(20,to),t+a+d);env(g,t,v,a,d);
-    let n=o;if(cut){const l=ac.createBiquadFilter();l.type='lowpass';l.frequency.value=cut;n.connect(l);n=l}n.connect(g);g.connect(bus||sfx);if(send)g.connect(bus===mus?musSend:fxSend);o.start(t);o.stop(t+a+d+.03)}
-  function noise({f=1500,to=f,q=1,d=.2,v=.3,a=.003,type='bandpass',at=0,t,bus}){if(!ac)return;t=t??ac.currentTime+at;const s=ac.createBufferSource();s.buffer=nb;s.loop=true;const b=ac.createBiquadFilter(),g=ac.createGain();b.type=type;b.Q.value=q;b.frequency.setValueAtTime(f,t);if(to!==f)b.frequency.exponentialRampToValueAtTime(Math.max(30,to),t+a+d);env(g,t,v,a,d);s.connect(b).connect(g).connect(bus||sfx);s.start(t,Math.random()*.9);s.stop(t+a+d+.03)}
+  function tone({f,to=f,d=.15,v=.2,w='sine',a=.004,at=0,t,cut,bus,send}){if(!ac||hush)return;t=t??ac.currentTime+at;const o=ac.createOscillator(),g=ac.createGain();o.type=w;o.frequency.setValueAtTime(f,t);if(to!==f)o.frequency.exponentialRampToValueAtTime(Math.max(20,to),t+a+d);env(g,t,v,a,d);
+    let n=o;if(cut){const l=ac.createBiquadFilter();l.type='lowpass';l.frequency.value=cut;n.connect(l);n=l}n.connect(g);g.connect(bus||into||sfx);if(send)g.connect(bus===mus?musSend:fxSend);o.start(t);o.stop(t+a+d+.03)}
+  function noise({f=1500,to=f,q=1,d=.2,v=.3,a=.003,type='bandpass',at=0,t,bus}){if(!ac||hush)return;t=t??ac.currentTime+at;const s=ac.createBufferSource();s.buffer=nb;s.loop=true;const b=ac.createBiquadFilter(),g=ac.createGain();b.type=type;b.Q.value=q;b.frequency.setValueAtTime(f,t);if(to!==f)b.frequency.exponentialRampToValueAtTime(Math.max(30,to),t+a+d);env(g,t,v,a,d);s.connect(b).connect(g).connect(bus||into||sfx);s.start(t,Math.random()*.9);s.stop(t+a+d+.03)}
   const metal=(f,v=.12,d=.35,at=0)=>[[1,1],[2.76,.5],[5.4,.25]].forEach(([k,g])=>tone({f:f*k,v:v*g,d:d/Math.sqrt(k),at}));
   /* recorded sounds: load({name:'data:audio/mpeg;base64,...' or bytes}), or load(a promise of that, like SoundPack.open(...)), then play(name,{v,rate,at,off,d,cut,send}); false if not ready */
   function decode(){const L=Object.entries(raw);raw={};return job=Promise.all([job,...L.map(([n,u])=>{let a=u;if(typeof u==='string'){const b=atob(u.slice(u.indexOf(',')+1));a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i)}return ac.decodeAudioData(a.buffer).then(x=>{bank[n]=x},()=>{}).then(()=>{got++})})])}
   function load(m){if(m.then){all++;const p=m.then(load,e=>console.warn('Recorded sounds are missing.',e)).then(()=>{got++});job=Promise.all([job,p]);return}all+=Object.keys(m).length;Object.assign(raw,m);if(ac)decode()}
   /* for a load screen: ready() is a promise, done once every recorded sound can play (or failed); progress goes 0 to 1 */
   const ready=async()=>{start();let j;do{j=job;await j}while(j!==job)};
-  /* randomize({hit:['hit1','hit2',{n:'hit3',v:.8}]}): from then on play('hit') plays one of them, picked every time. v there is loudness next to the others. With {force:true} after the list, never the same one twice in a row. In co-op, give play a pick, 0 to 1, that came from the host */
-  const lists={},forced={},last={},randomize=(m,{force=false}={})=>{for(const n in m){lists[n]=m[n];forced[n]=force}};
-  function play(n,{v=.2,rate=1,at=0,off=0,d,a=.004,cut,send,pan,pick}={}){const l0=lists[n];if(l0){const c=l0.length,r=pick??Math.random();let i=Math.min(c-1,Math.floor(r*c));if(forced[n]&&c>1&&i===last[n])i=(i+1+Math.floor(r*7919%1*(c-1)))%c;last[n]=i;const x=l0[i];v*=x.v??1;n=x.n??x}const b=bank[n];if(!ac||!b)return false;const t=ac.currentTime+at,L=Math.min(d||9,(b.duration-off)/rate),s=ac.createBufferSource(),g=ac.createGain();s.buffer=b;s.playbackRate.value=rate;
-    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.setValueAtTime(v,t+Math.max(a,L-.05));g.gain.linearRampToValueAtTime(0,t+L);let o=s;if(cut){const l=ac.createBiquadFilter();l.type='lowpass';l.frequency.value=cut;s.connect(l);o=l}if(pan&&ac.createStereoPanner){const q=ac.createStereoPanner();q.pan.value=pan;o.connect(q);o=q}o.connect(g);g.connect(sfx);if(send)g.connect(fxSend);s.start(t,off);s.stop(t+L+.02);return true}
+  /* randomize({hit:['hit1','hit2',{n:'hit3',v:.8}]}): from then on play('hit') plays one of them, picked every time. v there is loudness next to the others. With {force:true} after the list, never the same one twice in a row. In co-op, give play a pick, 0 to 1, that came from the host.
+     An item can also bring its own bytes: {data:bytes, v}. A list of null or nothing goes back to the sound there was */
+  const lists={},forced={},last={};let serial=0;
+  function randomize(m,{force=false}={}){const files={};for(const n in m){delete last[n];if(!m[n]?.length){delete lists[n];continue}
+    lists[n]=m[n].map(x=>{if(!x.data)return x;const id=n+'~'+ ++serial;files[id]=new Uint8Array(x.data.slice(0));return{n:id,v:x.v}});forced[n]=force}if(Object.keys(files).length)load(files)}
+  function play(n,{v=.2,rate=1,at=0,off=0,d,a=.004,cut,send,pan,pick}={}){if(hush)return true;const id=n,l0=!bare&&lists[n];if(l0){const c=l0.length,r=pick??Math.random();let i=Math.min(c-1,Math.floor(r*c));if(forced[n]&&c>1&&i===last[n])i=(i+1+Math.floor(r*7919%1*(c-1)))%c;last[n]=i;const x=l0[i];v*=x.v??1;n=x.n??x}const b=bank[n];if(!ac||!b)return false;const t=ac.currentTime+at,L=Math.min(d||9,(b.duration-off)/rate),s=ac.createBufferSource(),g=ac.createGain();s.buffer=b;s.playbackRate.value=rate;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.setValueAtTime(v,t+Math.max(a,L-.05));g.gain.linearRampToValueAtTime(0,t+L);let o=s;if(cut){const l=ac.createBiquadFilter();l.type='lowpass';l.frequency.value=cut;s.connect(l);o=l}if(pan&&ac.createStereoPanner){const q=ac.createStereoPanner();q.pan.value=pan;o.connect(q);o=q}o.connect(g);g.connect(through(set.sounds[id],into||sfx));if(send)g.connect(fxSend);s.start(t,off);s.stop(t+L+.02);return true}
+  /* named effects: const fx=Juice.effects({hit(){Juice.tone(...)}, grab(kind){...}}). Each one plays as written until randomize({hit:[...]}) gives it
+     recordings; then one of them plays in its place, and only the vibration of the written one stays. An effect called with a word first has a name per word: grab('coin') is 'grab-coin' */
+  function effects(m){for(const k in m){const f=m[k];m[k]=(...a)=>{if(hush||bare)return f.apply(m,a);const id=typeof a[0]==='string'?k+'-'+a[0]:k,was=into;
+    try{hush=!!lists[id]&&play(id,{v:1});if(ac&&!hush)into=through(set.sounds[id],was||sfx);return f.apply(m,a)}finally{hush=false;into=was}}}return m}
+  /* runs f with every sound as written: no recordings in their place, no dials */
+  const plain=f=>{bare=true;try{return f()}finally{bare=false}};
+  /* what f sounds like, written down instead of played: a promise of an AudioBuffer, before the game's own loudness. To measure a sound */
+  function render(f,sec=1){const keep=[ac,out,end,tail,mus,trk,low,sfx,echo,fxSend,musSend,whirG,whirF,nb,next],wait=raw;raw={};const c=new OfflineAudioContext(1,Math.ceil(44100*sec),44100);
+    try{wire(c);end.disconnect();sfx.disconnect();sfx.gain.value=1;sfx.connect(c.destination);dry=true;plain(f)}finally{dry=false;[ac,out,end,tail,mus,trk,low,sfx,echo,fxSend,musSend,whirG,whirF,nb,next]=keep;raw=wait}return c.startRendering()}
   /* a running engine: made from tones ({low, high, beat, cut}, in hertz) or from a loop of a recorded sound ({sound, from, to}, in seconds).
      Call set({v, pitch, pan}) every frame, v 0 for silence. It starts by itself once sound is on, and eases every change */
   function engine({low=74,high=420,beat=27,cut=1500,sound,from=0,to}){let g,p,run;
@@ -60,7 +79,7 @@ const Juice=(()=>{
     sfx.gain.value=SG*s;fxSend.gain.value=s;mus.gain.setTargetAtTime(MG*m,ac.currentTime,.04);trk.gain.setTargetAtTime(m,ac.currentTime,.04);musSend.gain.setTargetAtTime(m,ac.currentTime,.04)}
   function setMode(m){mode=m;levels()}
   function volume(k,x){if(x!==undefined){vol[k]=Math.min(1,Math.max(0,+x||0));levels()}return vol[k]}
-  return{start,load,randomize,ready,engine,track,get progress(){return all?got/all:1},play,tone,noise,metal,hz,mix,volume,setMode,get mode(){return mode},get running(){return!!ac&&ac.state==='running'},set song(s){song=s;queued=null},get song(){return queued||song},set moods(m){moods=m},mood,
+  return{start,load,randomize,picked:n=>last[n],effects,plain,render,dials,ready,engine,track,get context(){return ac},get last(){return tail},get progress(){return all?got/all:1},play,tone,noise,metal,hz,mix,volume,setMode,get mode(){return mode},get running(){return!!ac&&ac.state==='running'},set song(s){song=s;queued=null},get song(){return queued||song},set moods(m){moods=m},mood,
     whir(x){if(!ac)return;whirG.gain.setTargetAtTime(x*.09,ac.currentTime,.05);whirF.frequency.setTargetAtTime(260+x*620,ac.currentTime,.05)},
-    buzz(p){if(mode!==2&&vol.sfx)try{navigator.vibrate?.(p)}catch(e){}},_test(c){const m=raw;raw={};wire(c);raw=m;return decode().then(()=>until)}}
+    buzz(p){if(!dry&&mode!==2&&vol.sfx)try{navigator.vibrate?.(p)}catch(e){}},_test(c){const m=raw;raw={};wire(c);raw=m;return decode().then(()=>until)}}
 })();
