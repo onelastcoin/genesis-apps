@@ -47,22 +47,32 @@ const Juice=(()=>{
   function play(n,{v=.2,rate=1,at=0,off=0,d,a=.004,cut,send,pan,pick}={}){if(hush)return true;const id=n,l0=!bare&&lists[n];if(l0){const c=l0.length,r=pick??Math.random();let i=Math.min(c-1,Math.floor(r*c));if(forced[n]&&c>1&&i===last[n])i=(i+1+Math.floor(r*7919%1*(c-1)))%c;last[n]=i;const x=l0[i];v*=x.v??1;n=x.n??x}const b=bank[n];if(!ac||!b)return false;const t=ac.currentTime+at,L=Math.min(d||9,(b.duration-off)/rate),s=ac.createBufferSource(),g=ac.createGain();s.buffer=b;s.playbackRate.value=rate;
     g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.setValueAtTime(v,t+Math.max(a,L-.05));g.gain.linearRampToValueAtTime(0,t+L);let o=s;if(cut){const l=ac.createBiquadFilter();l.type='lowpass';l.frequency.value=cut;s.connect(l);o=l}if(pan&&ac.createStereoPanner){const q=ac.createStereoPanner();q.pan.value=pan;o.connect(q);o=q}o.connect(g);g.connect(through(set.sounds[id],into||sfx));if(send)g.connect(fxSend);s.start(t,off);s.stop(t+L+.02);return true}
   /* named effects: const fx=Juice.effects({hit(){Juice.tone(...)}, grab(kind){...}}). Each one plays as written until randomize({hit:[...]}) gives it
-     recordings; then one of them plays in its place, and only the vibration of the written one stays. An effect called with a word first has a name per word: grab('coin') is 'grab-coin' */
-  function effects(m){for(const k in m){const f=m[k];m[k]=(...a)=>{if(hush||bare)return f.apply(m,a);const id=typeof a[0]==='string'?k+'-'+a[0]:k,was=into;
-    try{hush=!!lists[id]&&play(id,{v:1});if(ac&&!hush)into=through(set.sounds[id],was||sfx);return f.apply(m,a)}finally{hush=false;into=was}}}return m}
+     recordings; then one of them plays in its place, and only the vibration of the written one stays. An effect called with a word first has a name per word: grab('coin') is 'grab-coin'.
+     where, for effects with a place in the world: {boom: at => ({v, pan, cut, pick})}, called with the same words as the effect. It gives the recording its distance, side and pick */
+  function effects(m,where={}){for(const k in m){const f=m[k];m[k]=(...a)=>{if(hush||bare)return f.apply(m,a);const id=typeof a[0]==='string'?k+'-'+a[0]:k,was=into;
+    try{hush=!!lists[id]&&play(id,{v:1,...where[k]?.(...a)});if(ac&&!hush)into=through(set.sounds[id],was||sfx);return f.apply(m,a)}finally{hush=false;into=was}}}return m}
   /* runs f with every sound as written: no recordings in their place, no dials */
   const plain=f=>{bare=true;try{return f()}finally{bare=false}};
   /* what f sounds like, written down instead of played: a promise of an AudioBuffer, before the game's own loudness. To measure a sound */
   function render(f,sec=1){const keep=[ac,out,end,tail,mus,trk,low,sfx,echo,fxSend,musSend,whirG,whirF,nb,next],wait=raw;raw={};const c=new OfflineAudioContext(1,Math.ceil(44100*sec),44100);
     try{wire(c);end.disconnect();sfx.disconnect();sfx.gain.value=1;sfx.connect(c.destination);dry=true;plain(f)}finally{dry=false;[ac,out,end,tail,mus,trk,low,sfx,echo,fxSend,musSend,whirG,whirF,nb,next]=keep;raw=wait}return c.startRendering()}
   /* a running engine: made from tones ({low, high, beat, cut}, in hertz) or from a loop of a recorded sound ({sound, from, to}, in seconds).
-     Call set({v, pitch, pan}) every frame, v 0 for silence. It starts by itself once sound is on, and eases every change */
-  function engine({low=74,high=420,beat=27,cut=1500,sound,from=0,to}){let g,p,run;
-    const osc=(type,f,v,out)=>{const o=ac.createOscillator(),l=ac.createGain();o.type=type;o.frequency.value=f;l.gain.value=v;o.connect(l).connect(out);o.start();run.push([o.frequency,f])};
-    const build=()=>{if(!ac||sound&&!bank[sound])return false;g=ac.createGain();g.gain.value=0;p=ac.createStereoPanner?.();p?g.connect(p).connect(sfx):g.connect(sfx);run=[];
-      if(sound){const s=ac.createBufferSource();s.buffer=bank[sound];s.loop=true;s.loopStart=from;s.loopEnd=to||s.buffer.duration;s.connect(g);s.start(0,from);run.push([s.playbackRate,1])}
+     Call set({v, pitch, pan}) every frame, v 0 for silence. It starts by itself once sound is on, and eases every change.
+     With a name, randomize({name:[...]}) gives it a recording to loop instead, and dials reach it: usual is the v at which that recording plays at its own loudness.
+     With several recordings, it takes another one each time it starts from silence. stop(seconds) ends it */
+  /* a recording made to loop without a gap: its end fades into its start */
+  function seamless(b){const r=b.sampleRate,d=b.getChannelData(0),A=Math.min(.05,b.duration/10)*r|0,n=d.length-A-Math.min(.08,b.duration/8)*r|0,X=Math.min(.2*r,n/4)|0,o=ac.createBuffer(1,n-X,r),q=o.getChannelData(0);
+    for(let i=0;i<n-X;i++)q[i]=d[A+i];for(let i=0;i<X;i++){const k=i/X;q[i]=d[A+i]*Math.sqrt(k)+d[A+n-X+i]*Math.sqrt(1-k)}return o}
+  function engine({low=74,high=420,beat=27,cut=1500,sound,from=0,to,name,usual=.2}){let g,p,run,srcs=[],own=null,dial=null,k=1,still=true;
+    const begin=s=>{s.start(...(sound&&!own?[0,from]:[]));srcs.push(s)};
+    const osc=(type,f,v,out)=>{const o=ac.createOscillator(),l=ac.createGain();o.type=type;o.frequency.value=f;l.gain.value=v;o.connect(l).connect(out);begin(o);run.push([o.frequency,f])};
+    const ready=l=>l&&l.every(x=>bank[x.n??x])?l:null;
+    const build=()=>{own=!bare&&name?ready(lists[name]):null;if(!ac||!own&&sound&&!bank[sound])return false;dial=set;k=1;g=ac.createGain();g.gain.value=0;p=ac.createStereoPanner?.();const to_=name?through(set.sounds[name],sfx):sfx;p?g.connect(p).connect(to_):g.connect(to_);run=[];
+      if(own||sound){let b=bank[sound];if(own){let i=Math.random()*own.length|0;if(forced[name]&&own.length>1&&i===last[name])i=(i+1)%own.length;last[name]=i;const x=own[i];k=(x.v??1)/usual;b=seamless(bank[x.n??x])}
+        const s=ac.createBufferSource();s.buffer=b;s.loop=true;if(!own){s.loopStart=from;s.loopEnd=to||b.duration}s.connect(g);begin(s);run.push([s.playbackRate,1])}
       else{const l=ac.createBiquadFilter(),m=ac.createGain();l.type='lowpass';l.frequency.value=cut;l.connect(g);m.gain.value=.7;m.connect(l);osc('sine',beat,.3,m.gain);osc('sawtooth',low,.55,m);osc('triangle',high,.16,m)}return true};
-    return{set({v=0,pitch=1,pan=0}={}){if(!g&&!build())return;const t=ac.currentTime;g.gain.setTargetAtTime(v,t,.07);p?.pan.setTargetAtTime(pan,t,.07);for(const[k,f]of run)k.setTargetAtTime(f*pitch,t,.09)}}}
+    const stop=(sec=0)=>{if(!g)return;const t=ac.currentTime+sec;g.gain.setTargetAtTime(0,t,.05);for(const s of srcs)s.stop(t+.4);srcs=[];g=null};
+    return{stop,set({v=0,pitch=1,pan=0}={}){if(g&&name){const now=bare?null:ready(lists[name]);if(now!==own||dial!==set||now?.length>1&&still&&v>0)stop()}still=!(v>0);if(!g&&!build())return;const t=ac.currentTime;g.gain.setTargetAtTime(v*k,t,.07);p?.pan.setTargetAtTime(pan,t,.07);for(const[q,f]of run)q.setTargetAtTime(f*pitch,t,.09)}}}
   /* music: eighth notes with swing, scheduled a little ahead */
   const tuned=m=>hz(m+bend);                       // music notes; bend is the drunk band, in semitones
   function beat(i,t,L){const S=song,hz=tuned,bar=(i>>3)%S.chords.length,p=i&7,c=[].concat(S.chords[bar]),[root,notes,fifth=7]=S.names[c[p<4?0:c.length-1]],m=S.tune[bar][p],v=now.vol;
