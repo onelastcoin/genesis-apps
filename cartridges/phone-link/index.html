@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phone link, a Cartridge demo</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@700&family=Figtree:wght@500;700&display=swap">
+<link rel="stylesheet" href="demo.css">
+<style>
+[hidden]{display:none!important}
+#code{font:700 68px/1 Saira,sans-serif;letter-spacing:.1em;color:var(--pick);text-align:center;margin:14px 0}
+#in{width:100%;min-height:56px;border:2px solid var(--line);border-radius:14px;background:#0f1015;color:var(--pick);font:700 28px/1 Saira,sans-serif;letter-spacing:.14em;text-align:center;text-transform:uppercase}
+#bell{width:100%;min-height:150px;margin-top:14px;font-size:26px}
+#who{list-style:none;padding:0;margin:14px 0;display:grid;gap:8px}
+#who li{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px 14px;font-weight:700;display:flex;justify-content:space-between;gap:10px}
+#who li.direct{border-color:#4fd18b}#near button{width:100%;animation:pop .35s}
+</style>
+</head>
+<body>
+<main>
+<h1>Phone link</h1>
+<p>Open this page on two or more phones. One makes a room, the others type its code.</p>
+<div id="menu"><div class="row"><button class="main" id="make">Make a room</button></div><h2>Or join one</h2><div class="row"><input id="in" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="Room code"><button id="go">Join</button></div></div>
+<div id="code" hidden></div>
+<p id="say" role="status" style="font-weight:700;min-height:1.5em"></p>
+<div id="near" hidden><button class="main" id="nearB">Same Wi-Fi: tap for a faster link</button><p>The browser will ask for the microphone, because that is the only way it shows a phone's local address. It is let go at once and nothing is recorded.</p></div>
+<ul id="who"></ul>
+<button id="bell" hidden>Tap: it rings on every phone</button>
+</main>
+<script src="phone-link.min.js"></script>
+<script>
+// The real part, with the smallest game there is: a bell that rings on every phone.
+const $=id=>document.getElementById(id),NAME='phone-link-demo-',lines=new Map(),ME=Math.random().toString(36).slice(2);let host=false,line=null,end=null,code='',mine=0
+const say=t=>$('say').textContent=t,way=l=>l.slow?'through a relay':'directly'
+const near=LINK.faster({join:on=>LINK.join(NAME,code,on),message:hear,moved:(l,h)=>{line=l;end=h;l.send({t:'hi',id:ME});list();say('Moved to a direct line, without stopping.')},closed:lost,
+ ask:l=>l.send({t:'near'}),offer:v=>$('near').hidden=!v,refused:()=>say('The browser did not allow it. The relay still works.')})
+function list(){const all=host?[...lines]:line?[[line,{ms:mine}]]:[];$('who').replaceChildren(...all.map(([l,r],i)=>{const e=document.createElement('li');e.className=l.slow?'':'direct';e.innerHTML=`<span>${host?'Phone '+(i+2):'The host'}, ${way(l)}</span><span>${r.ms?r.ms+' ms':''}</span>`;return e}));$('bell').hidden=!all.length}
+function ring(){const b=$('bell');b.classList.remove('pop');void b.offsetWidth;b.classList.add('pop');navigator.vibrate?.(40)}
+function hear(m,l=line){if(m.t=='hi'&&host){for(const[x,r]of lines)if(x!=l&&r.id==m.id){near.guest(x,false);x.end()}if(lines.has(l))lines.get(l).id=m.id;return list()}if(m.t=='near')return host?near.guest(l,true):near.retry();if(m.t=='ping')return l?.send({t:'pong',at:m.at});if(m.t=='pong'){const ms=Date.now()-m.at;if(host){const r=lines.get(l);if(r)r.ms=ms}else mine=ms;return list()}
+ if(m.t=='ring'){ring();if(host)for(const x of lines.keys())if(x!=l)x.send({t:'ring'})}}
+function lost(){line=null;near.lost();list();say('The line closed. Linking again...');setTimeout(()=>dial(),1000)}
+function room(){host=true;near.reset();$('menu').hidden=true;say('Getting a code...');end=LINK.host(NAME,{code:c=>{$('code').hidden=false;$('code').textContent=c;say('Type this code on the other phones.')},open:l=>{lines.set(l,{});list()},
+ close:l=>{lines.delete(l);near.guest(l,false);list()},message:(m,l)=>hear(m,l),fail:()=>{say('Could not connect. Check the internet and try again.');$('menu').hidden=false}})}
+function dial(first){say('Looking for the room...');end=LINK.join(NAME,code,{patient:!first,near:()=>near.near(),open:l=>{line=l;l.send({t:'hi',id:ME});near.connected(l,end);$('menu').hidden=true;say('Connected '+way(l)+'.');list()},message:m=>hear(m),close:lost,fail:()=>{if(first){say('No room with that code.');$('menu').hidden=false}else setTimeout(dial,2000)}})}
+$('make').onclick=room;$('go').onclick=()=>{code=$('in').value.toUpperCase().replace(/[^A-Z]/g,'');if(code.length!=LINK.CODE)return say('The code has 4 letters.');near.reset();end?.end();dial(true)}
+$('in').onkeydown=e=>{if(e.key=='Enter')$('go').click()};$('nearB').onclick=()=>near.tap();$('bell').onclick=()=>{ring();for(const l of host?lines.keys():line?[line]:[])l.send({t:'ring'})}
+setInterval(()=>{for(const l of host?lines.keys():line?[line]:[])l.send({t:'ping',at:Date.now()});if(!host&&line?.slow&&line.near)line.send({t:'near'})},1000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(host)end?.wake?.();else line?.check?.()}})
+</script>
+</body>
+</html>
